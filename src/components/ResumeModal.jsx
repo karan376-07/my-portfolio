@@ -6,13 +6,43 @@ import {
     PROJECTS,
     SKILLS,
 } from '../data/portfolioData';
+import { loadResumeFromBrowser, saveResumeToBrowser } from '../utils/resumeStorage';
 
 const RESUME_CANDIDATES = ['./resume.png', './resume.jpg', './resume.jpeg', './resume.webp'];
+const MAX_EXPORT_DIMENSION = 2200;
 
-export function ResumeModal({ isOpen, onClose }) {
+function convertFileToPngDataUrl(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read the selected image.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Selected file is not a valid image.'));
+            img.onload = () => {
+                const scale = Math.min(1, MAX_EXPORT_DIMENSION / Math.max(img.width, img.height));
+                const width = Math.max(1, Math.round(img.width * scale));
+                const height = Math.max(1, Math.round(img.height * scale));
+
+                const canvas = document.createElement('canvas');
+                canvas.width = width;
+                canvas.height = height;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) {
+                    reject(new Error('Canvas context unavailable.'));
+                    return;
+                }
+                ctx.drawImage(img, 0, 0, width, height);
+                resolve(canvas.toDataURL('image/png'));
+            };
+            img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+export function ResumeModal({ isOpen, onClose, onShowToast }) {
     const closeBtnRef = useRef(null);
     const fileInputRef = useRef(null);
-    const objectUrlRef = useRef(null);
 
     const [viewMode, setViewMode] = useState('details'); // 'details' | 'image'
     const [candidateIndex, setCandidateIndex] = useState(0);
@@ -20,8 +50,23 @@ export function ResumeModal({ isOpen, onClose }) {
     const [imageLoaded, setImageLoaded] = useState(false);
     const [allCandidatesFailed, setAllCandidatesFailed] = useState(false);
     const [isZoomed, setIsZoomed] = useState(false);
+    const [isSaving, setIsSaving] = useState(false);
 
     const activeSrc = customImageUrl || (!allCandidatesFailed ? RESUME_CANDIDATES[candidateIndex] : '');
+
+    // Restore permanently saved resume image from browser storage on mount
+    useEffect(() => {
+        let cancelled = false;
+        loadResumeFromBrowser().then((savedUrl) => {
+            if (!cancelled && savedUrl) {
+                setCustomImageUrl(savedUrl);
+                setAllCandidatesFailed(false);
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, []);
 
     useEffect(() => {
         if (!isOpen) return undefined;
@@ -44,14 +89,6 @@ export function ResumeModal({ isOpen, onClose }) {
         };
     }, [isOpen, onClose]);
 
-    useEffect(() => {
-        return () => {
-            if (objectUrlRef.current) {
-                URL.revokeObjectURL(objectUrlRef.current);
-            }
-        };
-    }, []);
-
     const handleImageError = () => {
         if (customImageUrl) {
             setCustomImageUrl('');
@@ -66,18 +103,43 @@ export function ResumeModal({ isOpen, onClose }) {
         }
     };
 
-    const handleUploadResume = (event) => {
+    const handleUploadResume = async (event) => {
         const file = event.target.files?.[0];
+        event.target.value = '';
         if (!file) return;
-        if (objectUrlRef.current) {
-            URL.revokeObjectURL(objectUrlRef.current);
+
+        setIsSaving(true);
+        try {
+            const pngDataUrl = await convertFileToPngDataUrl(file);
+            setCustomImageUrl(pngDataUrl);
+            setAllCandidatesFailed(false);
+            setImageLoaded(false);
+            setViewMode('image');
+
+            const savedBrowser = await saveResumeToBrowser(pngDataUrl);
+
+            let savedDisk = false;
+            try {
+                const res = await fetch('/api/save-resume', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ dataUrl: pngDataUrl }),
+                });
+                savedDisk = res.ok;
+            } catch {
+                // On static production hosts, /api/save-resume does not exist; browser storage handles persistence
+            }
+
+            if (savedDisk || savedBrowser) {
+                onShowToast?.('Resume image updated and saved permanently!');
+            } else {
+                onShowToast?.('Resume preview updated for this session.', true);
+            }
+        } catch (err) {
+            onShowToast?.(err?.message || 'Could not load that image file.', true);
+        } finally {
+            setIsSaving(false);
         }
-        const url = URL.createObjectURL(file);
-        objectUrlRef.current = url;
-        setCustomImageUrl(url);
-        setAllCandidatesFailed(false);
-        setImageLoaded(false);
-        setViewMode('image');
     };
 
     const handleToggleImageMode = () => {
@@ -154,9 +216,10 @@ export function ResumeModal({ isOpen, onClose }) {
                                 type="button"
                                 className="resume-ctrl-btn resume-ctrl-btn--accent"
                                 onClick={() => fileInputRef.current?.click()}
+                                disabled={isSaving}
                             >
-                                <i className="fa-solid fa-upload"></i>
-                                <span>Change Image</span>
+                                <i className={`fa-solid ${isSaving ? 'fa-spinner fa-spin' : 'fa-upload'}`}></i>
+                                <span>{isSaving ? 'Saving...' : 'Change Image'}</span>
                             </button>
                         )}
 

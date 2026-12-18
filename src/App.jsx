@@ -172,7 +172,7 @@ export function App() {
             <Footer />
 
             <ProjectModal project={selectedProject} onClose={handleCloseModal} />
-            <ResumeModal isOpen={isResumeOpen} onClose={handleCloseResume} />
+            <ResumeModal isOpen={isResumeOpen} onClose={handleCloseResume} onShowToast={showToast} />
 
             <a
                 href="#home"
