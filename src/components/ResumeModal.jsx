@@ -14,6 +14,7 @@ export function ResumeModal({ isOpen, onClose }) {
     const fileInputRef = useRef(null);
     const objectUrlRef = useRef(null);
 
+    const [viewMode, setViewMode] = useState('details'); // 'details' | 'image'
     const [candidateIndex, setCandidateIndex] = useState(0);
     const [customImageUrl, setCustomImageUrl] = useState('');
     const [imageLoaded, setImageLoaded] = useState(false);
@@ -25,6 +26,8 @@ export function ResumeModal({ isOpen, onClose }) {
     useEffect(() => {
         if (!isOpen) return undefined;
 
+        setViewMode('details');
+        setIsZoomed(false);
         document.body.style.overflow = 'hidden';
         closeBtnRef.current?.focus();
 
@@ -74,6 +77,17 @@ export function ResumeModal({ isOpen, onClose }) {
         setCustomImageUrl(url);
         setAllCandidatesFailed(false);
         setImageLoaded(false);
+        setViewMode('image');
+    };
+
+    const handleToggleImageMode = () => {
+        if (viewMode === 'details') {
+            setViewMode('image');
+            setIsZoomed(false);
+        } else {
+            setViewMode('details');
+            setIsZoomed(false);
+        }
     };
 
     if (!isOpen) return null;
@@ -105,7 +119,16 @@ export function ResumeModal({ isOpen, onClose }) {
                     </div>
 
                     <div className="resume-toolbar">
-                        {activeSrc && imageLoaded && (
+                        <button
+                            type="button"
+                            className={`resume-ctrl-btn ${viewMode === 'image' ? '' : 'resume-ctrl-btn--accent'}`.trim()}
+                            onClick={handleToggleImageMode}
+                        >
+                            <i className={`fa-solid ${viewMode === 'image' ? 'fa-file-lines' : 'fa-image'}`}></i>
+                            <span>{viewMode === 'image' ? 'Resume Details' : 'Resume Image'}</span>
+                        </button>
+
+                        {viewMode === 'image' && activeSrc && imageLoaded && (
                             <>
                                 <button
                                     type="button"
@@ -117,7 +140,7 @@ export function ResumeModal({ isOpen, onClose }) {
                                 </button>
                                 <a
                                     href={activeSrc}
-                                    download="Karan_E_Resume"
+                                    download="Karan_E_Resume.png"
                                     className="resume-ctrl-btn"
                                 >
                                     <i className="fa-solid fa-download"></i>
@@ -125,14 +148,18 @@ export function ResumeModal({ isOpen, onClose }) {
                                 </a>
                             </>
                         )}
-                        <button
-                            type="button"
-                            className="resume-ctrl-btn resume-ctrl-btn--accent"
-                            onClick={() => fileInputRef.current?.click()}
-                        >
-                            <i className="fa-solid fa-image"></i>
-                            <span>Select Resume Image</span>
-                        </button>
+
+                        {viewMode === 'image' && (
+                            <button
+                                type="button"
+                                className="resume-ctrl-btn resume-ctrl-btn--accent"
+                                onClick={() => fileInputRef.current?.click()}
+                            >
+                                <i className="fa-solid fa-upload"></i>
+                                <span>Change Image</span>
+                            </button>
+                        )}
+
                         <input
                             ref={fileInputRef}
                             type="file"
@@ -143,18 +170,23 @@ export function ResumeModal({ isOpen, onClose }) {
                     </div>
                 </div>
 
-                {activeSrc && (
-                    <div className={`resume-image-frame ${isZoomed ? 'is-zoomed' : ''}`.trim()} hidden={!imageLoaded}>
+                {viewMode === 'image' && activeSrc ? (
+                    <div
+                        className={`resume-image-frame ${isZoomed ? 'is-zoomed' : ''}`.trim()}
+                        hidden={!imageLoaded}
+                    >
                         <img
                             src={activeSrc}
                             alt="Karan E Resume"
+                            title={isZoomed ? 'Click to fit screen' : 'Click to zoom'}
+                            onClick={() => setIsZoomed((prev) => !prev)}
                             onLoad={() => setImageLoaded(true)}
                             onError={handleImageError}
                         />
                     </div>
-                )}
+                ) : null}
 
-                {!imageLoaded && (
+                {(viewMode === 'details' || (viewMode === 'image' && !imageLoaded)) && (
                     <div className="resume-fallback-card">
                         <div className="resume-fallback-banner">
                             <div>
@@ -206,10 +238,11 @@ export function ResumeModal({ isOpen, onClose }) {
                             </div>
                         </div>
 
-                        <p className="resume-hint">
-                            To display your own resume image file automatically, save it as{' '}
-                            <code>public/resume.png</code> (or click <strong>Select Resume Image</strong> above to preview it now).
-                        </p>
+                        {viewMode === 'details' && (
+                            <p className="resume-hint">
+                                Click <strong>Resume Image</strong> above to view your uploaded resume sheet.
+                            </p>
+                        )}
                     </div>
                 )}
             </div>

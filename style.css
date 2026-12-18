@@ -1745,12 +1745,14 @@ img {
     max-height: 66vh;
     object-fit: contain;
     border-radius: 8px;
+    cursor: zoom-in;
 }
 
 .resume-image-frame.is-zoomed img {
     max-width: none;
     max-height: none;
     width: 100%;
+    cursor: zoom-out;
 }
 
 .resume-fallback-card {
